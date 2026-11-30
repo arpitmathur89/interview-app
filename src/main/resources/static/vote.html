@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vote</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    label { display: block; margin: .5rem 0; cursor: pointer; }
+    button { padding: .4rem 1rem; margin-top: .5rem; }
+    .err { color: #b00020; }
+    .ok { color: #1b5e20; }
+  </style>
+</head>
+<body>
+  <!-- Voter page. Open as /vote.html?token=<uuid> (a token from POST /api/polls/{pollId}/links). -->
+  <h1 id="question">Loading…</h1>
+  <form id="form" hidden>
+    <div id="options"></div>
+    <button type="submit" id="submit">Vote</button>
+  </form>
+  <p id="status"></p>
+
+  <script>
+    const token = new URLSearchParams(location.search).get('token');
+    const questionEl = document.getElementById('question');
+    const form = document.getElementById('form');
+    const optionsEl = document.getElementById('options');
+    const statusEl = document.getElementById('status');
+
+    function show(message, ok) {
+      statusEl.className = ok ? 'ok' : 'err';
+      statusEl.textContent = message;
+    }
+
+    async function load() {
+      if (!token) { questionEl.textContent = 'Invalid link'; show('This link has no voting token.', false); return; }
+
+      const res = await fetch(`/api/votes/${encodeURIComponent(token)}`);
+      if (!res.ok) {
+        questionEl.textContent = 'Invalid link';
+        show(res.status === 404 ? 'This vote link does not exist.' : 'This vote link is not valid.', false);
+        return;
+      }
+      const poll = await res.json();
+      // textContent (not innerHTML) so poll text can't inject HTML -> XSS
+      questionEl.textContent = poll.question;
+
+      if (poll.hasVoted) { show('You have already voted with this link. Thank you!', true); return; }
+
+      for (const option of poll.options) {
+        const label = document.createElement('label');
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'option';
+        radio.value = option.id;
+        radio.required = true;
+        label.appendChild(radio);
+        label.appendChild(document.createTextNode(' ' + option.text));
+        optionsEl.appendChild(label);
+      }
+      form.hidden = false;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const selected = form.querySelector('input[name="option"]:checked');
+      if (!selected) { show('Pick an option first.', false); return; }
+
+      document.getElementById('submit').disabled = true;
+      const res = await fetch(`/api/votes/${encodeURIComponent(token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ optionId: Number(selected.value) })
+      });
+
+      if (res.ok) {
+        form.hidden = true;
+        show('Thanks, your vote has been recorded.', true);
+        return;
+      }
+      const err = await res.json().catch(() => ({}));
+      if (res.status === 409) form.hidden = true;  // link already used: no point retrying
+      else document.getElementById('submit').disabled = false;
+      show(err.message || 'Something went wrong. Please try again.', false);
+    });
+
+    load().catch(() => show('Could not load the poll. Please try again.', false));
+  </script>
+</body>
+</html>
