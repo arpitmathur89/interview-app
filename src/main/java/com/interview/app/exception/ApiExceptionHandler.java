@@ -34,6 +34,7 @@ import java.util.Map;
  *   MethodArgumentNotValidException             422     a @Valid field rule failed (blank name, too long)
  *   HttpMessageNotReadableException             400     broken JSON or a wrong JSON type
  *   MethodArgumentTypeMismatchException         400     /api/items/abc (not a number)
+ *   BadRequestException (ours)                  400     value out of range, e.g. playlist position
  *   NotFoundException (ours)                    404     unknown id
  *   ConflictException (ours)                    409     request clashes with current data
  *   DataIntegrityViolationException             409     DB constraint rejected the write (duplicate name)
@@ -69,6 +70,12 @@ public class ApiExceptionHandler {
     public ResponseEntity<Map<String, Object>> badRequest(Exception ex) {
         return body(HttpStatus.BAD_REQUEST, "Malformed request",
                 "Body or parameter could not be parsed (check JSON, ids and enum values)", null);
+    }
+
+    /** 400: thrown by the service when a value is out of range for the current data. Our own message is safe to show. */
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<Map<String, Object>> badRequestRule(BadRequestException ex) {
+        return body(HttpStatus.BAD_REQUEST, "Bad request", ex.getMessage(), null);
     }
 
     /** 404: thrown by the service when an id doesn't exist. Our own message is safe to show. */
