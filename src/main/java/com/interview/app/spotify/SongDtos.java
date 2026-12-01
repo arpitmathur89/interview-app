@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 
-/** DTOs for {@code /api/songs}. A non-numeric {@code durationSeconds} fails parsing (400), not validation (422). */
+/** DTOs for {@code /api/songs}. A non-numeric {@code durationSeconds} fails parsing; both parsing and validation failures are 400. */
 public final class SongDtos {
 
     private SongDtos() { }

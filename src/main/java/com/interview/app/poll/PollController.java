@@ -7,13 +7,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
+import java.util.List;
 
 /**
- * CONTROLLER: HTTP in/out only; every method delegates to {@link PollService}.
+ * CONTROLLER: HTTP in/out only; delegates to {@link PollService}.
  * <pre>
- *   POST /api/polls                  create           201 | 400 | 409 | 422
- *   POST /api/polls/{pollId}/links   generate links   201 | 400 | 404 | 422
- *   GET  /api/polls/{pollId}/results results          200 | 400 | 404
+ *   POST /api/polls                  create poll    201 | 400 | 409 (duplicate options)
+ *   POST /api/polls/{pollId}/links   create links   201 | 400 | 404
+ *   GET  /api/polls/{pollId}/results votes/option   200 | 400 | 404
  * </pre>
  */
 @RestController
@@ -32,17 +33,17 @@ public class PollController {
         return ResponseEntity.created(URI.create("/api/polls/" + created.id())).body(created);
     }
 
-    /** Generates {@code count} unique vote-link tokens for the poll. */
+    /** Generates {@code count} (1..100) unique voting links for the poll. */
     @PostMapping("/{pollId}/links")
     @ResponseStatus(HttpStatus.CREATED)
-    public GenerateLinksResponse generateLinks(@PathVariable Long pollId,
-                                               @Valid @RequestBody GenerateLinksRequest body) {
-        return service.generateLinks(pollId, body);
+    public List<VoteLinkResponse> createLinks(@PathVariable Long pollId,
+                                              @Valid @RequestBody CreateLinksRequest body) {
+        return service.createLinks(pollId, body);
     }
 
-    /** Vote count for every option of the poll, plus the total. */
+    /** Votes per option (0 for options nobody chose) and the total. */
     @GetMapping("/{pollId}/results")
     public PollResultsResponse results(@PathVariable Long pollId) {
-        return service.getResults(pollId);
+        return service.results(pollId);
     }
 }

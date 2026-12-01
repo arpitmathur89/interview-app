@@ -14,13 +14,13 @@ import java.util.List;
  *
  * <p>Endpoints (and the status codes each can return):
  * <pre>
- *   POST   /api/items                     create          201 | 400 | 409 | 422
+ *   POST   /api/items                     create          201 | 400 | 409
  *   GET    /api/items                     list all        200
  *   GET    /api/items/{id}                get one         200 | 400 | 404
- *   PUT    /api/items/{id}                update          200 | 400 | 404 | 409 | 422
+ *   PUT    /api/items/{id}                update          200 | 400 | 404 | 409
  *   DELETE /api/items/{id}                delete          204 | 400 | 404
  * </pre>
- * (400 = unparseable JSON or id; 422 = a field failed validation; see {@code ApiExceptionHandler}.)
+ * (400 = unparseable JSON or id, or a field failed validation; see {@code ApiExceptionHandler}.)
  *
  * <p>How Spring finds this code: every request goes to Spring MVC's {@code DispatcherServlet}, which matches the HTTP
  * method and path against the mapping annotations below and calls the matching method.

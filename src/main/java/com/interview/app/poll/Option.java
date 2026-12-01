@@ -1,45 +1,39 @@
 package com.interview.app.poll;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 /**
- * MODEL: one {@code Option} = one row in {@code poll_options}, a child of {@code polls}.
+ * MODEL: one {@code Option} = one row in {@code poll_options}; each choice of a poll is its own row.
  * <pre>
  *   CREATE TABLE poll_options (
- *     id          BIGINT AUTO_INCREMENT PRIMARY KEY,
- *     poll_id     BIGINT       NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
- *     option_text VARCHAR(200) NOT NULL,
- *     UNIQUE (poll_id, option_text)
+ *     id      BIGINT AUTO_INCREMENT PRIMARY KEY,
+ *     poll_id BIGINT       NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+ *     text    VARCHAR(200) NOT NULL
  *   );
  * </pre>
- * The unique constraint makes a poll's options a set: a duplicate option is rejected by the database
- * ({@code DataIntegrityViolationException}, mapped to 409 by {@code ApiExceptionHandler}).
  */
 @Entity
 @Table(name = "poll_options",
-        uniqueConstraints = @UniqueConstraint(name = "uk_poll_options_poll_text",
-                columnNames = {"poll_id", "option_text"}))
+        indexes = @Index(name = "ix_poll_options_poll_id", columnList = "poll_id"))
 public class Option {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /**
-     * Parent poll (FK {@code poll_id}). {@code @OnDelete(CASCADE)}: options have no meaning without their poll,
-     * so deleting a poll deletes its options.
-     */
+    /** Deleting a poll deletes its options. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "poll_id", nullable = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Poll poll;
 
-    @Column(name = "option_text", nullable = false, length = 200)
+    @NotBlank
+    @Column(nullable = false, length = 200)
     private String text;
 
-    /** Empty constructor required by JPA. */
     protected Option() { }
 
     public Option(Poll poll, String text) {

@@ -25,7 +25,7 @@ import java.time.Instant;
  *
  * <p>The annotations on record fields ({@code @NotBlank}, {@code @Size}) are
  * <b>Bean Validation</b> rules. They run when the controller parameter is marked {@code @Valid}; any
- * failure becomes a 422 response listing the bad fields (see {@code ApiExceptionHandler.validation}).
+ * failure becomes a 400 response listing the bad fields (see {@code ApiExceptionHandler.validation}).
  *
  * <p>The records are grouped as nested types in one file to keep the scaffold small; they are used as
  * {@code ItemDtos.CreateItemRequest} or, after {@code import ...ItemDtos.*}, just {@code CreateItemRequest}.

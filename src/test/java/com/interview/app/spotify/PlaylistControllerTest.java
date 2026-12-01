@@ -54,9 +54,9 @@ class PlaylistControllerTest {
     }
 
     @Test
-    void createPlaylistBlankNameIs422() throws Exception {
+    void createPlaylistBlankNameIs400() throws Exception {
         createPlaylist(userId, "{\"name\":\"\"}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.name").exists());
     }
 
@@ -135,9 +135,9 @@ class PlaylistControllerTest {
     }
 
     @Test
-    void addSongMissingSongIdIs422() throws Exception {
+    void addSongMissingSongIdIs400() throws Exception {
         postJson("/api/playlists/" + playlist() + "/songs", "{}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.songId").exists());
     }
 
@@ -289,12 +289,12 @@ class PlaylistControllerTest {
     }
 
     @Test
-    void moveSongMissingPositionIs422() throws Exception {
+    void moveSongMissingPositionIs400() throws Exception {
         long playlistId = playlist();
         long a = song("A");
         addSong(playlistId, a);
         moveSong(playlistId, a, "{}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.position").exists());
     }
 

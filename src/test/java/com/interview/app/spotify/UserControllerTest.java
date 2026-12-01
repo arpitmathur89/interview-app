@@ -58,16 +58,16 @@ class UserControllerTest {
         create("{\"name\":[1,2],\"email\":\"a@example.com\"}").andExpect(status().isBadRequest());
     }
 
-    // ---------- 422 ----------
+    // ---------- validation (400) ----------
 
     @Test
-    void missingOrInvalidFieldsAre422() throws Exception {
+    void missingOrInvalidFieldsAre400() throws Exception {
         create("{}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.name").exists())
                 .andExpect(jsonPath("$.details.email").exists());
         create(body("Jane", "not-an-email"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.email").exists());
     }
 

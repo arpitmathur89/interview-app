@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * CONTROLLER: HTTP in/out only; delegates to {@link UserService}.
  * <pre>
- *   POST /api/users   create   201 | 400 | 409 | 422
+ *   POST /api/users   create   201 | 400 | 409
  * </pre>
  */
 @RestController

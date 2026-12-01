@@ -12,10 +12,10 @@ import java.util.List;
 /**
  * CONTROLLER: HTTP in/out only; every method delegates to {@link ApplicantService}.
  * <pre>
- *   POST   /api/applicants        create    201 | 400 | 422
+ *   POST   /api/applicants        create    201 | 400
  *   GET    /api/applicants        list      200
  *   GET    /api/applicants/{id}   get one   200 | 400 | 404
- *   PUT    /api/applicants/{id}   update    200 | 400 | 404 | 422
+ *   PUT    /api/applicants/{id}   update    200 | 400 | 404
  *   DELETE /api/applicants/{id}   delete    204 | 400 | 404
  * </pre>
  */

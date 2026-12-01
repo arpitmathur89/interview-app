@@ -24,10 +24,10 @@ mvn test                 # unit/integration tests (in-memory DB)
 ## API
 | Method | Path | Purpose | Codes |
 | --- | --- | --- | --- |
-| POST | /api/items | create | 201, 400, 409, 422 |
+| POST | /api/items | create | 201, 400, 409 |
 | GET | /api/items | list all | 200 |
 | GET | /api/items/{id} | get one | 200, 400, 404 |
-| PUT | /api/items/{id} | update name/description | 200, 400, 404, 409, 422 |
+| PUT | /api/items/{id} | update name/description | 200, 400, 404, 409 |
 | DELETE | /api/items/{id} | delete | 204, 400, 404 |
 
 Errors always look like `{"error": "...", "message": "...", "details": {...}}`.
@@ -71,7 +71,7 @@ src/main/java/com/interview/app/
     VerificationDtos.java, VerificationRepository.java, VerificationService.java, VerificationController.java
   item/         original placeholder feature: CRUD at /api/items
     Item.java, ItemDtos.java, ItemRepository.java, ItemService.java, ItemController.java
-  exception/    shared: errors -> one JSON shape: 400 / 404 / 409 / 422 / 500
+  exception/    shared: errors -> one JSON shape: 400 / 404 / 409 / 500
     ApiExceptionHandler.java, NotFoundException.java (404), ConflictException.java (409)
   filter/       shared: one log line per request
     RequestLoggingFilter.java

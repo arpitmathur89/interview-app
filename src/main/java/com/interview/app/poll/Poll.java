@@ -1,15 +1,17 @@
 package com.interview.app.poll;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
 
 /**
- * MODEL: one {@code Poll} = one row in the {@code polls} table. Its choices live in {@link Option}.
+ * MODEL: one {@code Poll} = one row in {@code polls}.
  * <pre>
  *   CREATE TABLE polls (
  *     id       BIGINT AUTO_INCREMENT PRIMARY KEY,
- *     question VARCHAR(500) NOT NULL
+ *     question VARCHAR(200) NOT NULL
  *   );
  * </pre>
+ * {@code @NotBlank} is checked by Hibernate Validator before insert/update, so a blank question never reaches the DB.
  */
 @Entity
 @Table(name = "polls")
@@ -19,10 +21,10 @@ public class Poll {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 500)
+    @NotBlank
+    @Column(nullable = false, length = 200)
     private String question;
 
-    /** Empty constructor required by JPA. */
     protected Poll() { }
 
     public Poll(String question) {

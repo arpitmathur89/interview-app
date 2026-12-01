@@ -69,12 +69,12 @@ class ApplicantControllerTest {
         mvc.perform(get(BASE + "/{id}", id)).andExpect(status().isNotFound());
     }
 
-    // ---------- field validation (422) ----------
+    // ---------- field validation (400) ----------
 
     @Test
-    void invalidFieldsAre422() throws Exception {
+    void invalidFieldsAre400() throws Exception {
         post("{\"name\":\"\",\"email\":\"not-an-email\"}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.name").exists())
                 .andExpect(jsonPath("$.details.email").exists())
                 .andExpect(jsonPath("$.details.employer").exists())
@@ -83,12 +83,12 @@ class ApplicantControllerTest {
 
     /** Negative income and more than 2 decimal places are rejected. */
     @Test
-    void badIncomeIs422() throws Exception {
+    void badIncomeIs400() throws Exception {
         post(body("A", "a@example.com", "Acme", "-1"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.annualIncome").exists());
         post(body("A", "a@example.com", "Acme", "1.234"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isBadRequest());
     }
 
     // ---------- malformed input (400) ----------

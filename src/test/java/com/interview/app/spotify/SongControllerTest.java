@@ -58,17 +58,17 @@ class SongControllerTest {
         create(body("Yesterday", "The Beatles", "\"abc\"")).andExpect(status().isBadRequest());
     }
 
-    // ---------- 422 ----------
+    // ---------- validation (400) ----------
 
     @Test
-    void missingOrInvalidFieldsAre422() throws Exception {
+    void missingOrInvalidFieldsAre400() throws Exception {
         create("{}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.title").exists())
                 .andExpect(jsonPath("$.details.artist").exists())
                 .andExpect(jsonPath("$.details.durationSeconds").exists());
         create(body("Yesterday", "The Beatles", "0"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.durationSeconds").exists());
     }
 

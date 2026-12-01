@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code jsonPath("$.name")} picks a field out of the JSON response ({@code $} is the root, {@code $[0]} the first
  * array element). If any expectation fails, the test fails and prints the actual response.
  *
- * <p>Coverage follows the interview checklist: happy path, invalid input (400/422), unknown id (404),
+ * <p>Coverage follows the interview checklist: happy path, invalid input (400), unknown id (404),
  * duplicate or illegal state (409).
  */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1")
@@ -88,11 +88,11 @@ class ItemControllerTest {
 
     // ---------- bad input ----------
 
-    /** A blank name breaks {@code @NotBlank}: 422 and {@code details.name} explains why. */
+    /** A blank name breaks {@code @NotBlank}: 400 and {@code details.name} explains why. */
     @Test
     void blankNameIsRejectedWithFieldError() throws Exception {
         mvc.perform(post("/api/items").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.name").exists());
     }
 

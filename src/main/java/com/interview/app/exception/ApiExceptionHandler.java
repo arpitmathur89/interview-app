@@ -31,7 +31,7 @@ import java.util.Map;
  * <p>Mapping used by this app:
  * <pre>
  *   Exception                                   Status  Typical cause
- *   MethodArgumentNotValidException             422     a @Valid field rule failed (blank name, too long)
+ *   MethodArgumentNotValidException             400     a @Valid field rule failed (blank name, too long)
  *   HttpMessageNotReadableException             400     broken JSON or a wrong JSON type
  *   MethodArgumentTypeMismatchException         400     /api/items/abc (not a number)
  *   BadRequestException (ours)                  400     value out of range, e.g. playlist position
@@ -49,8 +49,10 @@ public class ApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     /**
-     * 422: the JSON was readable but broke a validation rule from {@code ItemDtos}. Collects every bad field into
+     * 400: the JSON was readable but broke a validation rule on a request DTO. Collects every bad field into
      * {@code details} so the client can show all problems at once, e.g. {@code {"name": "must not be blank"}}.
+     * Same status as unparseable input; clients tell them apart by {@code error} ("Validation failed") and the
+     * presence of {@code details}.
      * {@code LinkedHashMap} keeps the fields in the order they were reported.
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -58,7 +60,7 @@ public class ApiExceptionHandler {
         Map<String, String> fields = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
                 .forEach(e -> fields.put(e.getField(), e.getDefaultMessage()));
-        return body(HttpStatus.UNPROCESSABLE_ENTITY, "Validation failed", "One or more fields are invalid", fields);
+        return body(HttpStatus.BAD_REQUEST, "Validation failed", "One or more fields are invalid", fields);
     }
 
     /**

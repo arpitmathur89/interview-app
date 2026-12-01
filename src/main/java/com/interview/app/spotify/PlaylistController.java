@@ -8,10 +8,10 @@ import org.springframework.web.bind.annotation.*;
 /**
  * CONTROLLER: HTTP in/out only; delegates to {@link PlaylistService}.
  * <pre>
- *   POST   /api/users/{userId}/playlists                create playlist   201 | 400 | 404 | 422
+ *   POST   /api/users/{userId}/playlists                create playlist   201 | 400 | 404
  *   GET    /api/playlists/{playlistId}                  get with songs    200 | 400 | 404
- *   POST   /api/playlists/{playlistId}/songs            add song (end)    201 | 400 | 404 | 409 | 422
- *   PUT    /api/playlists/{playlistId}/songs/{songId}   move song         200 | 400 | 404 | 422
+ *   POST   /api/playlists/{playlistId}/songs            add song (end)    201 | 400 | 404 | 409
+ *   PUT    /api/playlists/{playlistId}/songs/{songId}   move song         200 | 400 | 404
  *   DELETE /api/playlists/{playlistId}/songs/{songId}   remove song       204 | 400 | 404
  * </pre>
  */

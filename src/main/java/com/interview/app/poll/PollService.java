@@ -7,95 +7,114 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.UUID;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.IntStream;
 
-/**
- * SERVICE: business rules and transaction boundaries for polls.
- * Takes and returns DTOs; entities never leave this class.
- */
+/** SERVICE: business rules and transaction boundaries for polls. */
 @Service
 public class PollService {
 
     private final PollRepository polls;
     private final OptionRepository options;
-    private final VoteLinkRepository voteLinks;
-    private final VoteRepository votes;
+    private final VoteLinkRepository links;
+    private final ResultRepository results;
 
-    public PollService(PollRepository polls, OptionRepository options, VoteLinkRepository voteLinks,
-                       VoteRepository votes) {
+    public PollService(PollRepository polls, OptionRepository options, VoteLinkRepository links,
+                       ResultRepository results) {
         this.polls = polls;
         this.options = options;
-        this.voteLinks = voteLinks;
-        this.votes = votes;
+        this.links = links;
+        this.results = results;
     }
 
     /**
-     * Creates a poll and its options in one transaction. A duplicate option violates the
-     * {@code (poll_id, option_text)} unique constraint, so the whole create rolls back and the client gets 409.
+     * Creates {@code count} voting links for a poll, each with its own random token; 404 if the poll doesn't exist.
+     * The range check (1..100) is on the DTO. Token uniqueness is guaranteed by the DB unique constraint.
+     */
+    @Transactional
+    public List<VoteLinkResponse> createLinks(Long pollId, CreateLinksRequest req) {
+        Poll poll = polls.findById(pollId)
+                .orElseThrow(() -> new NotFoundException("Poll " + pollId + " not found"));
+        List<VoteLink> created = IntStream.range(0, req.count()).mapToObj(i -> new VoteLink(poll)).toList();
+        return links.saveAllAndFlush(created).stream().map(VoteLinkResponse::from).toList();
+    }
+
+    /**
+     * Creates a poll and its options in one transaction. Options are trimmed; two options that are equal ignoring
+     * case and surrounding whitespace are duplicates and the whole request is rejected with 409.
      */
     @Transactional
     public PollResponse create(CreatePollRequest req) {
+        List<String> texts = req.options().stream().map(String::trim).toList();
+        rejectDuplicates(texts);
+
         Poll poll = polls.saveAndFlush(new Poll(req.question().trim()));
-        List<Option> saved = options.saveAllAndFlush(
-                req.options().stream().map(text -> new Option(poll, text.trim())).toList());
+        List<Option> saved = options.saveAllAndFlush(texts.stream().map(t -> new Option(poll, t)).toList());
         return PollResponse.from(poll, saved);
     }
 
     /**
-     * Generates {@code count} vote links (1 to 100, checked by validation) for a poll; 404 if the poll doesn't exist.
-     * All links are saved in one transaction: either every token is created or none is.
+     * The question and options behind a voting link; 404 if the token is unknown. Runs in one read-only
+     * transaction so the lazy {@code link.getPoll()} is loaded before the DTO leaves the service.
      */
-    @Transactional
-    public GenerateLinksResponse generateLinks(Long pollId, GenerateLinksRequest req) {
-        Poll poll = polls.findById(pollId)
-                .orElseThrow(() -> new NotFoundException("Poll " + pollId + " not found"));
-        List<VoteLink> saved = voteLinks.saveAllAndFlush(
-                IntStream.range(0, req.count()).mapToObj(i -> new VoteLink(poll)).toList());
-        return GenerateLinksResponse.from(pollId, saved);
-    }
-
-    /** Vote counts per option for a poll (options with no votes show 0); 404 if the poll doesn't exist. */
     @Transactional(readOnly = true)
-    public PollResultsResponse getResults(Long pollId) {
-        Poll poll = polls.findById(pollId)
-                .orElseThrow(() -> new NotFoundException("Poll " + pollId + " not found"));
-        return PollResultsResponse.from(poll, votes.countByOption(pollId));
+    public VotePageResponse getByToken(String token) {
+        VoteLink link = links.findByToken(token)
+                .orElseThrow(() -> new NotFoundException("Voting link not found"));
+        return VotePageResponse.from(link, options.findByPoll_IdOrderByIdAsc(link.getPoll().getId()));
     }
 
     /**
-     * The poll (question and options) that a vote-link token belongs to, plus {@code hasVoted}: whether a vote row
-     * already exists for the token. 404 if the token isn't a known link.
-     * Loads the lazy poll and its options inside this read-only transaction.
-     */
-    @Transactional(readOnly = true)
-    public VoterPollResponse getPollByToken(UUID token) {
-        VoteLink link = voteLinks.findByToken(token)
-                .orElseThrow(() -> new NotFoundException("Vote link not found"));
-        Poll poll = link.getPoll();
-        return VoterPollResponse.from(poll, options.findByPoll_IdOrderByIdAsc(poll.getId()),
-                votes.existsByToken(token));
-    }
-
-    /**
-     * Casts one vote with a vote-link token.
-     * 404 if the token isn't a known link, or the option isn't one of that link's poll's options.
-     * 409 if the token was already used: the UNIQUE constraint on {@code votes.token} rejects the insert,
-     * which also covers two requests racing with the same token. The DB error is turned into a
-     * {@link ConflictException} so the client gets a clear message instead of the generic constraint one.
+     * Records one vote for the link's poll.
+     * <ul>
+     *   <li>404 if the token is unknown, or the option doesn't exist or belongs to a different poll.</li>
+     *   <li>409 if the link was already used. There is no read-then-check: the unique constraint on
+     *       {@code poll_results.vote_link_id} rejects the second insert, so simultaneous votes on one link can't
+     *       both succeed.</li>
+     * </ul>
+     * {@code has_voted} is a convenience flag for the vote page, set in the same transaction, so it is rolled back
+     * together with a rejected vote and can never disagree with {@code poll_results}.
      */
     @Transactional
-    public VoteResponse castVote(UUID token, CastVoteRequest req) {
-        VoteLink link = voteLinks.findByToken(token)
-                .orElseThrow(() -> new NotFoundException("Vote link not found"));
+    public VoteResponse vote(String token, SubmitVoteRequest req) {
+        VoteLink link = links.findByToken(token)
+                .orElseThrow(() -> new NotFoundException("Voting link not found"));
         Poll poll = link.getPoll();
         Option option = options.findByIdAndPoll_Id(req.optionId(), poll.getId())
-                .orElseThrow(() -> new NotFoundException("Option " + req.optionId() + " not found in this poll"));
+                .orElseThrow(() -> new NotFoundException("Option " + req.optionId() + " not found for this poll"));
+
+        link.markVoted();
         try {
-            return VoteResponse.from(votes.saveAndFlush(new Vote(token, poll, option)));
+            results.saveAndFlush(new Result(poll, link, option));
         } catch (DataIntegrityViolationException e) {
-            throw new ConflictException("This vote link has already been used");
+            // Link and option were just loaded, so the only constraint this insert can break is the unique link.
+            throw new ConflictException("This link has already been used to vote");
+        }
+        return VoteResponse.from(option);
+    }
+
+    /** Votes per option for a poll; 404 if the poll doesn't exist. Both reads share one consistent snapshot. */
+    @Transactional(readOnly = true)
+    public PollResultsResponse results(Long pollId) {
+        Poll poll = polls.findById(pollId)
+                .orElseThrow(() -> new NotFoundException("Poll " + pollId + " not found"));
+        return PollResultsResponse.from(poll, options.countVotesByPoll(pollId));
+    }
+
+    private static void rejectDuplicates(List<String> texts) {
+        Set<String> seen = new HashSet<>();
+        Set<String> duplicates = new LinkedHashSet<>();
+        for (String t : texts) {
+            if (!seen.add(t.toLowerCase(Locale.ROOT))) {
+                duplicates.add(t);
+            }
+        }
+        if (!duplicates.isEmpty()) {
+            throw new ConflictException("Duplicate options: " + String.join(", ", duplicates));
         }
     }
 }

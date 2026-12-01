@@ -10,17 +10,12 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** MockMvc integration tests for {@code /api/polls}, against an in-memory H2 database. */
+/** MockMvc integration tests for {@code POST /api/polls}, against an in-memory H2 database. */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 class PollControllerTest {
@@ -30,63 +25,85 @@ class PollControllerTest {
     @Autowired MockMvc mvc;
     @Autowired PollRepository polls;
     @Autowired OptionRepository options;
-    @Autowired VoteLinkRepository voteLinks;
-    @Autowired VoteRepository votes;
+    @Autowired VoteLinkRepository links;
+    @Autowired ResultRepository results;
 
     @BeforeEach
     void clean() {
-        votes.deleteAllInBatch();
-        voteLinks.deleteAllInBatch();
+        results.deleteAllInBatch();
+        links.deleteAllInBatch();
         options.deleteAllInBatch();
         polls.deleteAllInBatch();
     }
 
     // ---------- happy path ----------
 
-    /** Returns 201 with Location, the trimmed question and options in request order, and saves both tables. */
     @Test
-    void createPoll() throws Exception {
-        post("{\"question\":\"  Favourite language?  \",\"options\":[\"Java\",\" Kotlin \",\"Go\"]}")
+    void createReturns201WithOptions() throws Exception {
+        post("{\"question\":\"  Lunch?  \",\"options\":[\" Pizza \",\"Sushi\",\"Tacos\"]}")
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", startsWith(BASE + "/")))
                 .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(jsonPath("$.question").value("Favourite language?"))
+                .andExpect(jsonPath("$.question").value("Lunch?"))
                 .andExpect(jsonPath("$.options", hasSize(3)))
-                .andExpect(jsonPath("$.options[*].text", contains("Java", "Kotlin", "Go")))
-                .andExpect(jsonPath("$.options[0].id").isNumber());
+                .andExpect(jsonPath("$.options[0].id").isNumber())
+                .andExpect(jsonPath("$.options[*].text", contains("Pizza", "Sushi", "Tacos")));
 
-        assertEquals(1, polls.count());
-        assertEquals(3, options.count());
+        assertThat(polls.count()).isEqualTo(1);
+        assertThat(options.count()).isEqualTo(3);
     }
 
-    /** Client-sent ids are ignored. */
+    // ---------- duplicate options (409) ----------
+
     @Test
-    void clientCannotSetId() throws Exception {
-        post("{\"id\":424242,\"question\":\"Q?\",\"options\":[\"A\",\"B\"]}")
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(not(424242)));
+    void duplicateOptionsAre409AndNothingSaved() throws Exception {
+        post("{\"question\":\"Lunch?\",\"options\":[\"Pizza\",\"Sushi\",\"Pizza\"]}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.message", containsString("Pizza")));
+
+        assertThat(polls.count()).isZero();
+        assertThat(options.count()).isZero();
     }
 
-    // ---------- field validation (422) ----------
+    /** "Pizza", " pizza " and "PIZZA" are the same option. */
+    @Test
+    void duplicatesIgnoreCaseAndWhitespace() throws Exception {
+        post("{\"question\":\"Lunch?\",\"options\":[\"Pizza\",\" pizza \"]}")
+                .andExpect(status().isConflict());
+        post("{\"question\":\"Lunch?\",\"options\":[\"Sushi\",\"PIZZA\",\"pizza\"]}")
+                .andExpect(status().isConflict());
+    }
+
+    // ---------- field validation (400) ----------
 
     @Test
-    void missingFieldsAre422() throws Exception {
-        post("{}")
-                .andExpect(status().isUnprocessableEntity())
+    void blankQuestionAndMissingOptionsAre400() throws Exception {
+        post("{\"question\":\"   \"}")
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.question").exists())
                 .andExpect(jsonPath("$.details.options").exists());
     }
 
     @Test
-    void invalidOptionsAre422() throws Exception {
-        post("{\"question\":\"Q?\",\"options\":[\"Only one\"]}")
-                .andExpect(status().isUnprocessableEntity())
+    void fewerThanTwoOptionsIs400() throws Exception {
+        post("{\"question\":\"Lunch?\",\"options\":[\"Pizza\"]}")
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.options").exists());
-        post("{\"question\":\"   \",\"options\":[\"A\",\"\"]}")
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.details.question").exists())
+    }
+
+    @Test
+    void blankOptionIs400() throws Exception {
+        post("{\"question\":\"Lunch?\",\"options\":[\"Pizza\",\" \"]}")
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details['options[1]']").exists());
-        assertEquals(0, polls.count());
+    }
+
+    @Test
+    void tooLongQuestionIs400() throws Exception {
+        post("{\"question\":\"" + "q".repeat(201) + "\",\"options\":[\"A\",\"B\"]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.question").exists());
     }
 
     // ---------- malformed input (400) ----------
@@ -94,134 +111,104 @@ class PollControllerTest {
     @Test
     void malformedInputIs400() throws Exception {
         post("{not json").andExpect(status().isBadRequest());
-        post("{\"question\":\"Q?\",\"options\":\"not-a-list\"}").andExpect(status().isBadRequest());
-    }
-
-    // ---------- duplicate (409) ----------
-
-    /** Duplicate options (after trimming) are rejected and nothing is saved: the poll insert rolls back too. */
-    @Test
-    void duplicateOptionsAre409() throws Exception {
-        post("{\"question\":\"Q?\",\"options\":[\"Yes\",\" Yes \"]}")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("Conflict"));
-        assertEquals(0, polls.count());
-        assertEquals(0, options.count());
+        post("{\"question\":\"Lunch?\",\"options\":\"Pizza\"}").andExpect(status().isBadRequest());
     }
 
     // ========== POST /api/polls/{pollId}/links ==========
 
-    /** Returns exactly {@code count} distinct UUID tokens and saves one row per token. */
     @Test
-    void generateLinksReturnsCountUniqueTokens() throws Exception {
-        long pollId = createPoll("Q?");
-        String res = generate(pollId, "{\"count\":5}")
+    void createLinksReturns201WithUniqueTokens() throws Exception {
+        long pollId = createPoll();
+
+        postLinks(pollId, "{\"count\":5}")
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.pollId").value(pollId))
-                .andExpect(jsonPath("$.tokens", hasSize(5)))
-                .andReturn().getResponse().getContentAsString();
+                .andExpect(jsonPath("$", hasSize(5)))
+                .andExpect(jsonPath("$[0].id").isNumber())
+                .andExpect(jsonPath("$[0].token").isString())
+                .andExpect(jsonPath("$[0].hasVoted").value(false));
 
-        List<String> tokens = JsonPath.read(res, "$.tokens");
-        tokens.forEach(UUID::fromString); // each one is a valid UUID
-        assertEquals(5, new HashSet<>(tokens).size());
-        assertEquals(5, voteLinks.count());
+        assertThat(links.count()).isEqualTo(5);
+        assertThat(links.findAll().stream().map(VoteLink::getToken).distinct().count()).isEqualTo(5);
     }
 
-    /** A second call adds new tokens that don't repeat the first batch. */
+    /** Both boundaries are allowed. */
     @Test
-    void repeatedCallsGiveNewTokens() throws Exception {
-        long pollId = createPoll("Q?");
-        List<String> first = JsonPath.read(generate(pollId, "{\"count\":3}")
-                .andReturn().getResponse().getContentAsString(), "$.tokens");
-        List<String> second = JsonPath.read(generate(pollId, "{\"count\":3}")
-                .andReturn().getResponse().getContentAsString(), "$.tokens");
-
-        Set<String> all = new HashSet<>(first);
-        all.addAll(second);
-        assertEquals(6, all.size());
-        assertEquals(6, voteLinks.count());
+    void countOfOneAndHundredAreAllowed() throws Exception {
+        long pollId = createPoll();
+        postLinks(pollId, "{\"count\":1}").andExpect(status().isCreated()).andExpect(jsonPath("$", hasSize(1)));
+        postLinks(pollId, "{\"count\":100}").andExpect(status().isCreated()).andExpect(jsonPath("$", hasSize(100)));
+        assertThat(links.count()).isEqualTo(101);
     }
 
-    /** 100 is the cap and is allowed. */
     @Test
-    void countOf100IsAllowed() throws Exception {
-        long pollId = createPoll("Q?");
-        generate(pollId, "{\"count\":100}")
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.tokens", hasSize(100)));
-    }
-
-    // ---------- field validation (422) ----------
-
-    @Test
-    void countOutOfRangeOrMissingIs422() throws Exception {
-        long pollId = createPoll("Q?");
-        generate(pollId, "{\"count\":101}")
-                .andExpect(status().isUnprocessableEntity())
+    void countOutOfRangeIs400() throws Exception {
+        long pollId = createPoll();
+        for (String count : new String[] {"0", "-1", "101"}) {
+            postLinks(pollId, "{\"count\":" + count + "}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details.count").exists());
+        }
+        postLinks(pollId, "{}")
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.count").exists());
-        generate(pollId, "{\"count\":0}").andExpect(status().isUnprocessableEntity());
-        generate(pollId, "{\"count\":-1}").andExpect(status().isUnprocessableEntity());
-        generate(pollId, "{}")
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.details.count").exists());
-        assertEquals(0, voteLinks.count());
+        assertThat(links.count()).isZero();
     }
 
-    // ---------- malformed input (400) ----------
-
     @Test
-    void malformedGenerateIs400() throws Exception {
-        long pollId = createPoll("Q?");
-        generate(pollId, "{not json").andExpect(status().isBadRequest());
-        generate(pollId, "{\"count\":\"abc\"}").andExpect(status().isBadRequest());
+    void createLinksMalformedInputIs400() throws Exception {
+        long pollId = createPoll();
+        postLinks(pollId, "{not json").andExpect(status().isBadRequest());
+        postLinks(pollId, "{\"count\":\"abc\"}").andExpect(status().isBadRequest());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(BASE + "/abc/links")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"count\":1}"))
                 .andExpect(status().isBadRequest());
     }
 
-    // ---------- unknown poll (404) ----------
-
     @Test
-    void unknownPollIs404() throws Exception {
-        generate(999999, "{\"count\":1}")
+    void createLinksUnknownPollIs404() throws Exception {
+        postLinks(999999, "{\"count\":3}")
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Not found"));
-        assertEquals(0, voteLinks.count());
+        assertThat(links.count()).isZero();
     }
 
     // ========== GET /api/polls/{pollId}/results ==========
 
-    /** Counts per option in option order, zero-vote options included, and the total. Votes go through the API. */
+    /** Pizza 2, Sushi 1, Tacos 0; votes on another poll are not counted. */
     @Test
-    void resultsCountVotesPerOption() throws Exception {
-        String created = post("{\"question\":\"Q?\",\"options\":[\"A\",\"B\",\"C\"]}")
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        long pollId = ((Number) JsonPath.read(created, "$.id")).longValue();
-        List<Integer> optionIds = JsonPath.read(created, "$.options[*].id");
+    void resultsCountVotesPerOptionWithZeros() throws Exception {
+        String poll = createPollJson("[\"Pizza\",\"Sushi\",\"Tacos\"]");
+        long pollId = id(poll, "$.id");
+        long pizza = id(poll, "$.options[0].id");
+        long sushi = id(poll, "$.options[1].id");
 
-        List<String> tokens = JsonPath.read(generate(pollId, "{\"count\":3}")
-                .andReturn().getResponse().getContentAsString(), "$.tokens");
-        castVote(tokens.get(0), optionIds.get(0));
-        castVote(tokens.get(1), optionIds.get(0));
-        castVote(tokens.get(2), optionIds.get(1));
+        String other = createPollJson("[\"Curry\",\"Pasta\"]");
+        castVote(tokenFor(id(other, "$.id")), id(other, "$.options[0].id"));
+
+        castVote(tokenFor(pollId), pizza);
+        castVote(tokenFor(pollId), pizza);
+        castVote(tokenFor(pollId), sushi);
 
         mvc.perform(get(BASE + "/{pollId}/results", pollId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pollId").value(pollId))
-                .andExpect(jsonPath("$.question").value("Q?"))
+                .andExpect(jsonPath("$.question").value("Lunch?"))
                 .andExpect(jsonPath("$.totalVotes").value(3))
-                .andExpect(jsonPath("$.results[*].text", contains("A", "B", "C")))
-                .andExpect(jsonPath("$.results[*].votes", contains(2, 1, 0)));
+                .andExpect(jsonPath("$.options", hasSize(3)))
+                .andExpect(jsonPath("$.options[*].text", contains("Pizza", "Sushi", "Tacos")))
+                .andExpect(jsonPath("$.options[*].votes", contains(2, 1, 0)))
+                .andExpect(jsonPath("$.options[0].optionId").value(pizza));
     }
 
-    /** A poll with no votes lists every option with 0. */
+    /** A poll nobody has voted on lists every option with 0. */
     @Test
-    void resultsWithNoVotesAreZero() throws Exception {
-        long pollId = createPoll("Q?");
+    void resultsWithNoVotesAreAllZero() throws Exception {
+        long pollId = createPoll();
         mvc.perform(get(BASE + "/{pollId}/results", pollId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalVotes").value(0))
-                .andExpect(jsonPath("$.results[*].votes", contains(0, 0)));
+                .andExpect(jsonPath("$.options", hasSize(2)))
+                .andExpect(jsonPath("$.options[*].votes", contains(0, 0)));
     }
 
     @Test
@@ -238,8 +225,25 @@ class PollControllerTest {
 
     // ---------- helpers ----------
 
+    private String createPollJson(String optionsJson) throws Exception {
+        return post("{\"question\":\"Lunch?\",\"options\":" + optionsJson + "}")
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private static long id(String json, String path) {
+        return ((Number) JsonPath.read(json, path)).longValue();
+    }
+
+    /** Creates one new link for the poll and returns its token. */
+    private String tokenFor(long pollId) throws Exception {
+        String res = postLinks(pollId, "{\"count\":1}").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(res, "$[0].token");
+    }
+
     private void castVote(String token, long optionId) throws Exception {
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/votes/{token}", token)
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/vote/{token}", token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"optionId\":" + optionId + "}"))
                 .andExpect(status().isCreated());
     }
@@ -249,14 +253,14 @@ class PollControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
-    private ResultActions generate(long pollId, String json) throws Exception {
+    private ResultActions postLinks(long pollId, String json) throws Exception {
         return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                 .post(BASE + "/{pollId}/links", pollId)
                 .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
-    private long createPoll(String question) throws Exception {
-        String res = post("{\"question\":\"" + question + "\",\"options\":[\"A\",\"B\"]}")
+    private long createPoll() throws Exception {
+        String res = post("{\"question\":\"Lunch?\",\"options\":[\"Pizza\",\"Sushi\"]}")
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(res, "$.id")).longValue();

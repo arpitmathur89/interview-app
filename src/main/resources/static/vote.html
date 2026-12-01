@@ -6,47 +6,47 @@
   <title>Vote</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
-    label { display: block; margin: .5rem 0; cursor: pointer; }
-    button { padding: .4rem 1rem; margin-top: .5rem; }
+    label { display: block; margin: .4rem 0; cursor: pointer; }
+    button { padding: .4rem .8rem; margin-top: .6rem; }
     .err { color: #b00020; }
     .ok { color: #1b5e20; }
   </style>
 </head>
 <body>
-  <!-- Voter page. Open as /vote.html?token=<uuid> (a token from POST /api/polls/{pollId}/links). -->
-  <h1 id="question">Loading…</h1>
+  <!-- Voter page. Open as /vote.html?token=<link token> -->
+  <h1 id="question">Loading...</h1>
   <form id="form" hidden>
     <div id="options"></div>
-    <button type="submit" id="submit">Vote</button>
+    <button type="submit">Vote</button>
   </form>
-  <p id="status"></p>
+  <p id="message"></p>
 
   <script>
     const token = new URLSearchParams(location.search).get('token');
     const questionEl = document.getElementById('question');
-    const form = document.getElementById('form');
     const optionsEl = document.getElementById('options');
-    const statusEl = document.getElementById('status');
+    const form = document.getElementById('form');
+    const messageEl = document.getElementById('message');
 
-    function show(message, ok) {
-      statusEl.className = ok ? 'ok' : 'err';
-      statusEl.textContent = message;
+    function show(text, cls) {
+      messageEl.textContent = text;
+      messageEl.className = cls;
     }
 
     async function load() {
-      if (!token) { questionEl.textContent = 'Invalid link'; show('This link has no voting token.', false); return; }
+      if (!token) { questionEl.textContent = 'Invalid link'; show('This link has no token.', 'err'); return; }
 
-      const res = await fetch(`/api/votes/${encodeURIComponent(token)}`);
+      const res = await fetch(`/api/vote/${encodeURIComponent(token)}`);
       if (!res.ok) {
         questionEl.textContent = 'Invalid link';
-        show(res.status === 404 ? 'This vote link does not exist.' : 'This vote link is not valid.', false);
+        show(res.status === 404 ? 'This voting link does not exist.' : 'Something went wrong.', 'err');
         return;
       }
       const poll = await res.json();
+
       // textContent (not innerHTML) so poll text can't inject HTML -> XSS
       questionEl.textContent = poll.question;
-
-      if (poll.hasVoted) { show('You have already voted with this link. Thank you!', true); return; }
+      if (poll.hasVoted) { show('You have already voted with this link.', 'ok'); return; }
 
       for (const option of poll.options) {
         const label = document.createElement('label');
@@ -65,27 +65,31 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const selected = form.querySelector('input[name="option"]:checked');
-      if (!selected) { show('Pick an option first.', false); return; }
+      if (!selected) { show('Pick an option first.', 'err'); return; }
 
-      document.getElementById('submit').disabled = true;
-      const res = await fetch(`/api/votes/${encodeURIComponent(token)}`, {
+      const button = form.querySelector('button');
+      button.disabled = true;
+      const res = await fetch(`/api/vote/${encodeURIComponent(token)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ optionId: Number(selected.value) })
       });
 
       if (res.ok) {
+        const vote = await res.json();
         form.hidden = true;
-        show('Thanks, your vote has been recorded.', true);
-        return;
+        show(`Thanks! Your vote for "${vote.optionText}" was recorded.`, 'ok');
+      } else if (res.status === 409) {
+        form.hidden = true;
+        show('You have already voted with this link.', 'err');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        show(err.message || 'Could not submit your vote.', 'err');
+        button.disabled = false;
       }
-      const err = await res.json().catch(() => ({}));
-      if (res.status === 409) form.hidden = true;  // link already used: no point retrying
-      else document.getElementById('submit').disabled = false;
-      show(err.message || 'Something went wrong. Please try again.', false);
     });
 
-    load().catch(() => show('Could not load the poll. Please try again.', false));
+    load();
   </script>
 </body>
 </html>

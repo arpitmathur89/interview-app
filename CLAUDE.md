@@ -23,12 +23,12 @@ This is a live interview. The candidate drives design; you write focused code th
 
 ## Errors (ApiExceptionHandler)
 - Throw `NotFoundException` -> 404, `ConflictException` -> 409.
-- Bean Validation failures -> 422 with field details. Malformed JSON, bad enum value or non-numeric id -> 400. DB constraint violations -> 409.
+- Bean Validation failures -> 400 with field details. Malformed JSON, bad enum value or non-numeric id -> 400. DB constraint violations -> 409.
 - Error body: `{"error", "message", "details"?}`.
 
 ## Tests
 - MockMvc integration tests in `src/test`, one test class per controller in the feature's package, following `ApplicantControllerTest`.
-- For every endpoint cover: happy path, field validation (422), malformed input (400), unknown id (404), duplicate or illegal state (409).
+- For every endpoint cover: happy path, field validation (400 with details), malformed input (400), unknown id (404), duplicate or illegal state (409).
 
 ## Security
 - Parameterized queries only (Spring Data / JPQL with parameters). No string-built SQL.

@@ -13,7 +13,7 @@ Content-Type: application/json
 
 {"name": "demo"}
 
-### Create invalid (422 with field details)
+### Create invalid (400 with field details)
 POST {{base}}/api/items
 Content-Type: application/json
 
@@ -39,3 +39,79 @@ Content-Type: application/json
 
 ### Delete (204)
 DELETE {{base}}/api/items/1
+
+
+--------------------
+
+
+### Poll: create (201)
+POST {{base}}/api/polls
+Content-Type: application/json
+
+{"question": "Where should we go for lunch?", "options": ["Pizza", "Pasta", "Tacos"]}
+
+### Poll: duplicate options, ignoring case and spaces (409)
+POST {{base}}/api/polls
+Content-Type: application/json
+
+{"question": "Where should we go for lunch?", "options": ["Pizza", " pizza ", "Sushi"]}
+
+### Poll: invalid, blank question and only one option (400)
+POST {{base}}/api/polls
+Content-Type: application/json
+
+{"question": "", "options": ["Pizza"]}
+
+### Poll links: create 5 links for poll 1 (201)
+POST {{base}}/api/polls/1/links
+Content-Type: application/json
+
+{"count": 5}
+
+### Poll links: count out of range, must be 1..100 (400)
+POST {{base}}/api/polls/1/links
+Content-Type: application/json
+
+{"count": 101}
+
+### Poll links: unknown poll (404)
+POST {{base}}/api/polls/999999/links
+Content-Type: application/json
+
+{"count": 5}
+
+### Vote page: question + options for a link (200). Paste a token from the "create 5 links" response.
+GET {{base}}/api/vote/cf1c33fb-ed3c-4b88-9469-f1b254fcc304
+
+### Vote page: unknown token (404)
+GET {{base}}/api/vote/00000000-0000-0000-0000-000000000000
+
+### Vote: submit (201). Uses the token above; take an optionId from the vote page response.
+POST {{base}}/api/vote/cf1c33fb-ed3c-4b88-9469-f1b254fcc304
+Content-Type: application/json
+
+{"optionId": 1}
+
+### Vote: same token again (409)
+POST {{base}}/api/vote/cf1c33fb-ed3c-4b88-9469-f1b254fcc304
+Content-Type: application/json
+
+{"optionId": 1}
+
+### Vote: option not in this poll (404)
+POST {{base}}/api/vote/cf1c33fb-ed3c-4b88-9469-f1b254fcc304
+Content-Type: application/json
+
+{"optionId": 999999}
+
+### Vote: unknown token (404)
+POST {{base}}/api/vote/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+
+{"optionId": 1}
+
+### Poll results: votes per option, 0 for options nobody chose (200)
+GET {{base}}/api/polls/1/results
+
+### Poll results: unknown poll (404)
+GET {{base}}/api/polls/999999/results

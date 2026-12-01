@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * CONTROLLER: HTTP in/out only; delegates to {@link SongService}.
  * <pre>
- *   POST   /api/songs        create   201 | 400 | 422
+ *   POST   /api/songs        create   201 | 400
  *   DELETE /api/songs/{id}   delete   204 | 400 | 404
  * </pre>
  */

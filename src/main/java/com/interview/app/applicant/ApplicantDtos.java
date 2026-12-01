@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * DTOs: the JSON shapes the applicant API accepts and returns.
  * Requests have no {@code id}, {@code currency} or timestamps, so clients can't set them (mass-assignment guard).
- * Validation failures become 422; unparseable values (e.g. {@code "annualIncome": "abc"}) become 400.
+ * Validation failures and unparseable values (e.g. {@code "annualIncome": "abc"}) both become 400.
  */
 public final class ApplicantDtos {
 
